@@ -1,12 +1,4 @@
 
-# Autonomous Lane Follower — Auto_robot
-
-MCT443s Design of Autonomous Systems Course Project.
-
-## Project Overview
-
-Four-wheel differential-drive autonomous mobile robot designed for lane following and obstacle avoidance using ROS 2 and Gazebo Sim.
-
 ## Sensors
 - RGB camera for lane detection
 - MPU6050 IMU for orientation estimation
