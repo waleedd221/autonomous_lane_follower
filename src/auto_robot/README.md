@@ -1,9 +1,5 @@
 # Auto_robot — ROS 2 / Gazebo Sim
 
-A **separate project** from the inspection robot. This package combines your
-new SolidWorks URDF/STLs with two Gazebo worlds built to match the uploaded
-**Design of Autonomous Systems Course Project v1.0**, Section 4.
-
 ## Course task requirements implemented in the worlds
 
 | | Task 1 | Task 2 |
@@ -150,11 +146,6 @@ mount tilt. **The vehicle is not yet autonomously completing the tasks.**
 - Added simulated camera, IMU, ToF and DiffDrive Gazebo plugins, and ROS/GZ bridges.
 - Camera is angled down by ~28 degrees to view black tape in front of the vehicle.
 
-**Real hardware note**: Course Section 3.1 says "two DC motors for rear-wheel
-drive," whereas the current URDF includes four independently rotating wheels.
-This starter models four-wheel skid/differential drive (as in the CAD). If the
-team chooses two rear motors plus free front wheels, remove the front joints
-from the DiffDrive system and match the mechanical assembly / hardware.
 
 ## Remaining coursework (NOT implemented by this starter)
 
