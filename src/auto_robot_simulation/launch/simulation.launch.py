@@ -15,7 +15,7 @@ def setup_sim(context, *args, **kwargs):
     task = LaunchConfiguration('task').perform(context)
     if task not in ('1', '2'):
         raise ValueError('task must be 1 or 2')
-    pkg = Path(get_package_share_directory('auto_robot'))
+    pkg = Path(get_package_share_directory('auto_robot_simulation'))
     world = pkg / 'worlds' / f'task{task}_lanes.sdf'
     robot = pkg / 'urdf' / 'auto_robot.urdf'
     bridge = pkg / 'config' / 'bridge.yaml'

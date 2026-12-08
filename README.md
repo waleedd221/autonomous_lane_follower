@@ -23,27 +23,27 @@ source install/setup.bash
 ## Launch Task 1
 
 ```bash
-ros2 launch auto_robot simulation.launch.py task:=1
+ros2 launch auto_robot_simulation simulation.launch.py task:=1
 ```
 
 ## Launch Task 2
 
 ```bash
-ros2 launch auto_robot simulation.launch.py task:=2
+ros2 launch auto_robot_simulation simulation.launch.py task:=2
 ```
 
 ## Manual Drive Test
 
 ```bash
-python3 src/auto_robot/scripts/drive_test.py --linear 0.05 --seconds 2
+python3 src/auto_robot_simulation/scripts/drive_test.py --linear 0.05 --seconds 2
 ```
 
 ## Project Structure
 
-- `src/auto_robot/urdf/` — Robot description
-- `src/auto_robot/meshes/` — SolidWorks STL models
-- `src/auto_robot/worlds/` — Gazebo lane environments
-- `src/auto_robot/launch/` — ROS 2 launch files
-- `src/auto_robot/config/` — ROS–Gazebo bridge configuration
-- `src/auto_robot/scripts/` — Testing and control scripts
+- `src/auto_robot_simulation/urdf/` — Robot description
+- `src/auto_robot_simulation/meshes/` — SolidWorks STL models
+- `src/auto_robot_simulation/worlds/` — Gazebo lane environments
+- `src/auto_robot_simulation/launch/` — ROS 2 launch files
+- `src/auto_robot_simulation/config/` — ROS–Gazebo bridge configuration
+- `src/auto_robot_simulation/scripts/` — Testing and control scripts
 
