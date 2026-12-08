@@ -6,7 +6,7 @@ from launch import LaunchDescription
 from launch_ros.actions import Node
 
 def generate_launch_description():
-    robot = Path(get_package_share_directory('auto_robot_simulation')) / 'urdf' / 'auto_robot.urdf'
+    robot = Path(get_package_share_directory('auto_robot_modelling')) / 'urdf' / 'auto_robot.urdf'
     return LaunchDescription([
         Node(package='robot_state_publisher', executable='robot_state_publisher',
              parameters=[{'robot_description': robot.read_text()}], output='screen'),
