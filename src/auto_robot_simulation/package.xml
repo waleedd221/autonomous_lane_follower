@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <package format="3">
-  <name>auto_robot</name>
+  <name>auto_robot_simulation</name>
   <version>0.1.0</version>
   <description>Auto_robot two-task lane-following and obstacle-switching Gazebo Sim starter</description>
   <maintainer email="student@example.com">Auto_robot Team</maintainer>
