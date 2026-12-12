@@ -1,0 +1,9 @@
+# Ignore rendered simulation videos to keep Git repository lightweight
+*.mp4
+*.avi
+
+# Ignore MATLAB / Simulink temporary autosave and cache artifacts
+*.asv
+*.autosave
+*.slxc
+slprj/
