@@ -1,5 +1,8 @@
 #include <Arduino.h>
 #include "microros.h"
+#include <micro_ros_platformio.h>
+#include <rosidl_runtime_c/string_functions.h>
+#include <rosidl_runtime_c/primitives_sequence_functions.h>
 
 // ROS 2 entities
 rcl_allocator_t allocator;
@@ -7,9 +10,10 @@ rclc_support_t support;
 rcl_node_t node;
 
 rcl_publisher_t tof_pub;
-rcl_publisher_t cmd_vel_pub;
 rcl_publisher_t odom_pub;
 rcl_publisher_t imu_pub;
+rcl_subscription_t cmd_vel_sub;
+rclc_executor_t executor;
 
 // ROS messages
 sensor_msgs__msg__LaserScan tof_msg;
@@ -115,15 +119,6 @@ void initialize_publishers()
     ));
 
     RCCHECK(rclc_publisher_init_default(
-        &cmd_vel_pub,
-        &node,
-        ROSIDL_GET_MSG_TYPE_SUPPORT(
-            geometry_msgs, msg, Twist
-        ),
-        "/cmd_vel"
-    ));
-
-    RCCHECK(rclc_publisher_init_default(
         &odom_pub,
         &node,
         ROSIDL_GET_MSG_TYPE_SUPPORT(
@@ -142,18 +137,64 @@ void initialize_publishers()
     ));
 }
 
+void cmd_vel_callback(const void * message)
+{
+    const geometry_msgs__msg__Twist * cmd_vel =
+        (const geometry_msgs__msg__Twist *)message;
+    (void)cmd_vel;
+    // Add cmd_vel handling logic here.
+}
+
+void initialize_subscribers()
+{
+    RCCHECK(rclc_subscription_init_default(
+        &cmd_vel_sub,
+        &node,
+        ROSIDL_GET_MSG_TYPE_SUPPORT(
+            geometry_msgs, msg, Twist
+        ),
+        "/cmd_vel"
+    ));
+
+    RCCHECK(rclc_executor_init(
+        &executor,
+        &support.context,
+        1,
+        &allocator
+    ));
+
+    RCCHECK(rclc_executor_add_subscription(
+        &executor,
+        &cmd_vel_sub,
+        &cmd_vel_msg,
+        &cmd_vel_callback,
+        ON_NEW_DATA
+    ));
+}
+
+void spin_microros_executor()
+{
+    xSemaphoreTake(ros_mutex, portMAX_DELAY);
+    RCCHECK(rclc_executor_spin_some(
+        &executor,
+        RCL_MS_TO_NS(10)
+    ));
+    xSemaphoreGive(ros_mutex);
+}
+
 void initialize_microros_node()
 {
     // Initialize micro-ROS serial transport
-    set_microros_transports();
+    set_microros_serial_transports(Serial);
 
     delay(2000);
 
     allocator = rcl_get_default_allocator();
 
-    RCCHECK(rclc_support_init(
-        &support, 0, NULL, &allocator
-    ));
+    while (rclc_support_init(&support, 0, NULL, &allocator) != RCL_RET_OK)
+    {
+        delay(200);
+    }
 
     RCCHECK(rclc_node_init_default(
         &node,

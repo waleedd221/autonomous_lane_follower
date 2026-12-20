@@ -5,6 +5,8 @@
 #include <freertos/task.h>
 #include <freertos/semphr.h>
 #include "microros.h"
+#include "VL53L0X.h"
+#include "HiwonderMotorDriver.h"
 
 void create_tasks();
 void tof_task(void *parameter);

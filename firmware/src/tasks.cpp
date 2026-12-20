@@ -1,11 +1,16 @@
 #include <tasks.h>
 
+#define DRIVER_I2C_SDA 26
+#define DRIVER_I2C_SCL 25
+
+#define I2C_SDA 22
+#define I2C_SCL 21
+
 extern rcl_allocator_t allocator;
 extern rclc_support_t support;
 extern rcl_node_t node;
 
 extern rcl_publisher_t tof_pub;
-extern rcl_publisher_t cmd_vel_pub;
 extern rcl_publisher_t odom_pub;
 extern rcl_publisher_t imu_pub;
 
@@ -46,6 +51,17 @@ void tof_task(void *parameter)
 {
     TickType_t last_wake = xTaskGetTickCount();
 
+    VL53L0X tof;
+    
+    Wire1.begin(I2C_SDA, I2C_SCL);
+    
+    tof.setBus(&Wire1);
+    tof.setTimeout(500);
+    if(!tof.init())
+        Serial.println("Time of flight sensor not detected!");
+    else
+        Serial.println("ToF connected!");
+
     while (1)
     {
         update_stamp(&tof_msg.header.stamp);
@@ -65,27 +81,22 @@ void tof_task(void *parameter)
     }
 }
 
-// Task 2: CMD_VEL publisher
+// Task 2: CMD_VEL motor setup
 void cmd_vel_task(void *parameter)
 {
     TickType_t last_wake = xTaskGetTickCount();
 
+    HiwonderMotorDriver motors;
+
+    if (!motors.begin(DRIVER_I2C_SDA, DRIVER_I2C_SCL))
+        Serial.println("Motor driver not detected!");
+    else
+        Serial.println("Driver connected!");
+    motors.setMotorType(HiwonderMotorDriver::N20_MOTOR);
+    motors.stopAll();
+
     while (1)
     {
-        // Linear velocity (m/s)
-        cmd_vel_msg.linear.x = 0.3;
-        cmd_vel_msg.linear.y = 0.0;
-        cmd_vel_msg.linear.z = 0.0;
-
-        // Angular velocity (rad/s)
-        cmd_vel_msg.angular.x = 0.0;
-        cmd_vel_msg.angular.y = 0.0;
-        cmd_vel_msg.angular.z = 0.2;
-
-        xSemaphoreTake(ros_mutex, portMAX_DELAY);
-        rcl_publish(&cmd_vel_pub, &cmd_vel_msg, NULL);
-        xSemaphoreGive(ros_mutex);
-
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(100));
     }
 }
