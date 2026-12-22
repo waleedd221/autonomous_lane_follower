@@ -1,0 +1,53 @@
+# Central configuration for auto_robot_hardware (Raspberry Pi 5 <-> ESP32 micro-ROS)
+# Wheel order everywhere: [FL, RL, FR, RR]
+
+wheel_cmd_node:
+  ros__parameters:
+    cmd_vel_topic: '/cmd_vel'
+    estop_topic: '/robot/estop'
+    wheel_cmd_topic: '/wheel_cmd'
+    wheel_radius: 0.034          # [m] matches auto_robot.urdf
+    wheel_separation: 0.2697     # [m] matches auto_robot.urdf
+    max_linear_vel: 0.35         # [m/s]
+    max_angular_vel: 1.0         # [rad/s]
+    max_wheel_rad_s: 15.0        # [rad/s] safety clamp per wheel
+    cmd_timeout_sec: 0.5         # [s] publish zero if /cmd_vel goes stale
+    publish_rate_hz: 20.0        # [Hz]
+    wheel_signs: [1.0, 1.0, 1.0, 1.0]
+
+joint_state_bridge_node:
+  ros__parameters:
+    wheel_angles_topic: '/wheel_angles_raw'
+    joint_states_topic: '/joint_states'
+    frame_id: 'base_link'
+    joint_names:
+      - 'front_left_wheel_joint'
+      - 'rear_left_wheel_joint'
+      - 'front_right_wheel_joint'
+      - 'rear_right_wheel_joint'
+    wheel_signs: [1.0, 1.0, 1.0, 1.0]
+    reboot_jump_threshold_rad: 0.5
+    max_wheel_vel_rad_s: 30.0
+
+imu_bridge_node:
+  ros__parameters:
+    imu_raw_topic: '/imu/raw'
+    imu_topic: '/imu'
+    frame_id: 'imu_link'
+    accel_signs: [1.0, -1.0, -1.0]
+    gyro_signs: [1.0, -1.0, -1.0]
+    integrate_yaw: false         # low-level calibrates; default gyro-only mode
+    orientation_yaw_variance: 0.01
+    angular_velocity_variance: 0.0004
+    linear_acceleration_variance: 0.04
+
+tof_bridge_node:
+  ros__parameters:
+    tof_raw_topic: '/tof/raw'
+    tof_scan_topic: '/tof/scan'
+    frame_id: 'tof_link'
+    unit_scale: 0.001            # mm -> m
+    range_min: 0.03              # [m]
+    range_max: 2.00              # [m]
+    fov_rad: 0.4363              # ~25 deg VL53L0X cone
+    num_beams: 1
