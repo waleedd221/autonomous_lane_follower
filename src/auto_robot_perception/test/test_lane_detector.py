@@ -1,5 +1,6 @@
 """Lane detection on drawn bird's-eye pictures: accept tape, reject dark floor marks."""
 import math
+import os
 
 from auto_robot_perception.lane_detector import LaneDetector
 import cv2
@@ -70,3 +71,15 @@ def test_ignores_short_marks_unless_already_following():
     assert not detect(d, img)['detected']
     d._tracking = True          # e.g. the last piece of tape at the end of the track
     assert detect(d, img)['detected']
+
+
+def test_finds_real_tape_on_the_tile_floor():
+    """Bird's-eye picture from the robot (22 Dec): thin tape that fades with distance."""
+    d = detector()
+    img = cv2.imread(os.path.join(os.path.dirname(__file__), 'data', 'real_tape_on_tiles.png'))
+    lines = d._find_lines(d._threshold(img))
+    r = d._lane_from_lines(lines)
+    assert len(lines) == 2
+    assert r['detected']
+    assert abs(r['offset']) < 0.02
+    assert abs(r['heading_error']) < math.radians(2)

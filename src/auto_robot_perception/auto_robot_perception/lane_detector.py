@@ -6,7 +6,7 @@ Pipeline:
      using a homography built from the camera height, tilt and FOV.
   2. Threshold: morphological black-hat keeps narrow dark strips (tape) and drops wide
      dark patches and shadows. The contrast needed is relative to the floor brightness.
-  3. Clean: morphological opening removes marks thinner than the tape.
+  3. Clean: morphological opening along the road removes marks that are not elongated.
   4. Find lines: column histogram -> peaks -> least-squares line fit per peak.
      Only keep what looks like tape: long, straight, narrow and without big holes.
   5. Lane: pick the two parallel lines around the robot (or one line + known lane width).
@@ -30,7 +30,7 @@ class LaneDetector:
                  bev_x_min=0.30, bev_x_max=1.00, bev_y_half=0.50, bev_res=0.005,
                  lane_width=0.40, dark_thresh=90, adaptive_c=25,
                  min_line_pixels=60, initial_lane=0, num_lanes=2,
-                 min_contrast=0.25, max_line_width=0.045, min_line_length=0.25):
+                 min_contrast=0.15, max_line_width=0.045, min_line_length=0.25):
         self.lane_width = lane_width
         self.lane_index = initial_lane      # tracked over time (0 = right lane)
         self.num_lanes = num_lanes
@@ -41,6 +41,11 @@ class LaneDetector:
         self.min_contrast = min_contrast        # tape vs floor, x floor brightness
         self.max_line_width = max_line_width    # m, wider dark patches are not tape
         self.min_line_length = min_line_length  # m, to accept a lane that was not seen before
+        self._pieces = []                       # line pieces (3.5 cm) at -30, -15 ... 30 deg
+        for deg in (-30, -15, 0, 15, 30):
+            piece, dx = np.zeros((7, 7), np.uint8), int(round(3 * math.tan(math.radians(deg))))
+            cv2.line(piece, (3 - dx, 0), (3 + dx, 6), 1)
+            self._pieces.append(piece)
         self._tracking = False                  # lane seen in the previous frame
 
         self.x_min, self.x_max = bev_x_min, bev_x_max
@@ -59,6 +64,7 @@ class LaneDetector:
             fx = fy = (img_w / 2.0) / math.tan(hfov / 2.0)
             cx, cy = img_w / 2.0, img_h / 2.0
         self.img_size = (img_w, img_h)
+        self.cam_x = cam_x
 
         # 4 floor points (corners of the BEV area) -> where they appear in the image
         ground = [(self.x_max, self.y_half), (self.x_max, -self.y_half),
@@ -100,7 +106,8 @@ class LaneDetector:
     # ------------------------------------------------------------------ steps
     def _threshold(self, bev):
         gray = cv2.cvtColor(bev, cv2.COLOR_BGR2GRAY)
-        gray = cv2.GaussianBlur(gray, (5, 5), 0)
+        # Smooth along the road only: tape is just 2-4 pixels wide here.
+        gray = cv2.GaussianBlur(gray, (3, 7), 0)
         # Black-hat across the road: how much darker than the floor on BOTH sides. Zero
         # for dark areas wider than the kernel (stains, shadows, dark tiles).
         width = int(round(2.0 * self.max_line_width / self.res)) | 1
@@ -109,10 +116,14 @@ class LaneDetector:
         needed = self.adaptive_c
         if floor.size:
             needed = max(needed, self.min_contrast * float(np.median(floor)))
+        self._strong = contrast > 2.0 * needed  # used to tell tape from tile joints
         # AND absolutely dark (rejects grey floor texture)
         mask = np.uint8((contrast > needed) & (gray <= self.dark_thresh)) * 255
-        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-        return mask
+        # Opening with short line pieces along the road, for a straight or turned robot
+        opened = np.zeros_like(mask)
+        for piece in self._pieces:
+            opened |= cv2.morphologyEx(mask, cv2.MORPH_OPEN, piece)
+        return opened
 
     def _find_lines(self, mask):
         """Column histogram -> peaks -> fit Y = m*X + c (metres) for each line."""
@@ -153,16 +164,23 @@ class LaneDetector:
                 continue
             if any(abs((m - ln['m']) * mid + c - ln['c']) < 0.10 for ln in lines):
                 continue                        # same line found from another peak
-            if not self._looks_like_tape(X, Y, m, c, rows[sel]):
+            if not self._looks_like_tape(X, Y, m, c, rows[sel], cols[sel]):
                 continue
             lines.append({'m': float(m), 'c': float(c), 'n': int(np.count_nonzero(sel))})
         lines.sort(key=lambda l: l['c'])        # right (negative Y) -> left
         return lines
 
-    def _looks_like_tape(self, X, Y, m, c, rows):
+    def _looks_like_tape(self, X, Y, m, c, rows, cols):
         """Reject dark floor patches: tape is long, straight, narrow and continuous."""
         # While following, a short piece is enough (e.g. the end of the track).
         if not self._tracking and np.ptp(X) * math.hypot(1.0, m) < self.min_line_length:
+            return False
+        # Tape fades with distance but part of it is clearly dark; tile joints and floor
+        # texture never are. Floor texture is smeared into streaks pointing away from the
+        # camera, so a line through the camera needs much more proof.
+        strong = np.unique(rows[self._strong[rows, cols]]).size * self.res
+        streak = abs(m * self.cam_x + c) < 0.04
+        if strong < (0.15 if streak else 0.05):
             return False
         per_row = np.bincount(rows - rows.min())
         filled = per_row[per_row > 0]

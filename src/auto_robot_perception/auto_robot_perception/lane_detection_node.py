@@ -42,7 +42,7 @@ class LaneDetectionNode(Node):
         p('dark_thresh', 90)
         p('adaptive_c', 25)
         p('min_line_pixels', 60)
-        p('min_contrast', 0.25)      # tape vs floor, x floor brightness
+        p('min_contrast', 0.15)      # tape vs floor, x floor brightness
         p('max_line_width', 0.045)   # m, wider dark patches are not tape
         p('min_line_length', 0.25)   # m, to accept a lane that was not seen before
         # lanes
