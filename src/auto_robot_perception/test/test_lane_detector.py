@@ -83,3 +83,22 @@ def test_finds_real_tape_on_the_tile_floor():
     assert r['detected']
     assert abs(r['offset']) < 0.02
     assert abs(r['heading_error']) < math.radians(2)
+
+
+def test_tape_pair_wins_over_dark_patch_between():
+    """Dark marks seen by the robot (22 Dec): two tapes and a longer patch between them."""
+    d = detector()
+    path = os.path.join(os.path.dirname(__file__), 'data', 'real_marks_with_patch.png')
+    mask = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
+    d._strong = mask > 0
+    r = d._lane_from_lines(d._find_lines(mask))
+    assert r['detected']
+    assert abs(r['offset']) < 0.02
+
+
+def test_floor_beside_a_reflection_is_not_dark():
+    d = detector()
+    img = floor(d, 134)
+    for y in (-0.05, 0.05):
+        draw_line(d, img, y, 0.0, 240, width=0.03)
+    assert not detect(d, img)['detected']

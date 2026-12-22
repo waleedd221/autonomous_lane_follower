@@ -9,7 +9,8 @@ Pipeline:
   3. Clean: morphological opening along the road removes marks that are not elongated.
   4. Find lines: column histogram -> peaks -> least-squares line fit per peak.
      Only keep what looks like tape: long, straight, narrow and without big holes.
-  5. Lane: pick the two parallel lines around the robot (or one line + known lane width).
+  5. Lane: pick the best parallel pair, one lane width apart, around the robot
+     (or, without a pair, the best single line + known lane width).
   6. Outputs (robot frame, metres / radians):
        offset        > 0 means the robot is LEFT of the lane centre
        heading_error > 0 means the robot is rotated LEFT (CCW) relative to the lane
@@ -108,14 +109,17 @@ class LaneDetector:
         gray = cv2.cvtColor(bev, cv2.COLOR_BGR2GRAY)
         # Smooth along the road only: tape is just 2-4 pixels wide here.
         gray = cv2.GaussianBlur(gray, (3, 7), 0)
+        floor = gray[gray < 250]                # white = outside the camera image
+        needed = self.adaptive_c
+        if floor.size:
+            level = float(np.median(floor))
+            needed = max(needed, self.min_contrast * level)
+            # Cut off reflections, or the normal floor beside them would look dark.
+            gray = np.minimum(gray, np.uint8(min(255.0, 1.1 * level)))
         # Black-hat across the road: how much darker than the floor on BOTH sides. Zero
         # for dark areas wider than the kernel (stains, shadows, dark tiles).
         width = int(round(2.0 * self.max_line_width / self.res)) | 1
         contrast = cv2.morphologyEx(gray, cv2.MORPH_BLACKHAT, np.ones((1, width), np.uint8))
-        floor = gray[gray < 250]                # white = outside the camera image
-        needed = self.adaptive_c
-        if floor.size:
-            needed = max(needed, self.min_contrast * float(np.median(floor)))
         self._strong = contrast > 2.0 * needed  # used to tell tape from tile joints
         # AND absolutely dark (rejects grey floor texture)
         mask = np.uint8((contrast > needed) & (gray <= self.dark_thresh)) * 255
@@ -129,12 +133,13 @@ class LaneDetector:
         """Column histogram -> peaks -> fit Y = m*X + c (metres) for each line."""
         hist = np.sum(mask > 0, axis=0).astype(np.float32)
         hist = np.convolve(hist, np.ones(5) / 5.0, mode='same')
-        min_sep = int(0.25 / self.res)          # lines are >= 25 cm apart
+        # Only skip the peak itself: a dark patch must not hide the tapes next to it.
+        min_sep = int(0.05 / self.res)
         half_win = int(0.04 / self.res)         # +-4 cm search band around a peak
 
         peaks = []
         h = hist.copy()
-        while True:
+        while len(peaks) < 12:
             col = int(np.argmax(h))
             if h[col] < 3:
                 break
@@ -166,7 +171,8 @@ class LaneDetector:
                 continue                        # same line found from another peak
             if not self._looks_like_tape(X, Y, m, c, rows[sel], cols[sel]):
                 continue
-            lines.append({'m': float(m), 'c': float(c), 'n': int(np.count_nonzero(sel))})
+            lines.append({'m': float(m), 'c': float(c), 'n': int(np.count_nonzero(sel)),
+                          'rows': int(np.unique(rows[sel]).size)})
         lines.sort(key=lambda l: l['c'])        # right (negative Y) -> left
         return lines
 
@@ -200,19 +206,27 @@ class LaneDetector:
         W = self.lane_width
         right = [l for l in lines if l['c'] < 0]   # lines to the robot's right
         left = [l for l in lines if l['c'] >= 0]   # lines to the robot's left
-        r = right[-1] if right else None           # nearest on the right
-        l = left[0] if left else None              # nearest on the left
 
-        parallel = r and l and abs(math.atan(l['m']) - math.atan(r['m'])) < math.radians(12)
-        if parallel and abs((l['c'] - r['c']) - W) < 0.12:
+        # Best pair: parallel, about a lane width apart, with the longest lines.
+        best, r, l = 0.0, None, None
+        for a in right:
+            for b in left:
+                turn = abs(math.atan(a['m']) - math.atan(b['m'])) / math.radians(12)
+                gap = abs((b['c'] - a['c']) * math.cos(math.atan(0.5 * (a['m'] + b['m']))) - W) / 0.10
+                score = (a['rows'] + b['rows']) * (1.0 - 0.5 * turn - 0.5 * gap)
+                if turn < 1.0 and gap < 1.0 and score > best:
+                    best, r, l = score, a, b
+        if r is None:                              # no pair: the longest single line
+            one = max(lines, key=lambda x: x['rows'])
+            r, l = (one, None) if one['c'] < 0 else (None, one)
+
+        if r and l:
             center_c = 0.5 * (l['c'] + r['c'])
             m = 0.5 * (l['m'] + r['m'])
-        elif r and (not l or abs(r['c']) <= abs(l['c'])):
-            center_c, m = r['c'] + W / 2, r['m']   # only right line trusted
-            l = None
+        elif r:
+            center_c, m = r['c'] + W / 2, r['m']   # only the right line
         else:
-            center_c, m = l['c'] - W / 2, l['m']   # only left line trusted
-            r = None
+            center_c, m = l['c'] - W / 2, l['m']   # only the left line
 
         heading = -math.atan(m)
         out.update(detected=True, center_c=center_c, center_m=m,
