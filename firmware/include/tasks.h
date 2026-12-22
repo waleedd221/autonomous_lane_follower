@@ -7,9 +7,10 @@
 #include "microros.h"
 #include "VL53L0X.h"
 #include "HiwonderMotorDriver.h"
+#include <Adafruit_MPU6050.h>
 
 void create_tasks();
 void tof_task(void *parameter);
-void cmd_vel_task(void *parameter);
-void odom_task(void *parameter);
+void wheel_cmd_task(void *parameter);
+void wheel_angles_task(void *parameter);
 void imu_task(void *parameter);

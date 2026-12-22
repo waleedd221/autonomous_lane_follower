@@ -6,13 +6,11 @@
 #include <rclc/rclc.h>
 #include <rclc/executor.h>
 
-#include <sensor_msgs/msg/laser_scan.h>
-#include <geometry_msgs/msg/twist.h>
-#include <nav_msgs/msg/odometry.h>
-#include <sensor_msgs/msg/imu.h>
+#include <std_msgs/msg/float32_multi_array.h>
+#include <std_msgs/msg/int32.h>
+#include <std_msgs/msg/string.h>
 
 void error_loop();
-void update_stamp(builtin_interfaces__msg__Time *stamp);
 void initialize_messages();
 void initialize_publishers();
 void initialize_subscribers();
