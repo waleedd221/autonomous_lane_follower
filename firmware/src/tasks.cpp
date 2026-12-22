@@ -33,6 +33,9 @@ extern SemaphoreHandle_t ros_mutex;
 extern SemaphoreHandle_t cmd_mutex;
 extern void publish_diagnostic(const char * text);
 
+uint16_t outOfRange_counter = 0;
+uint16_t range_mm = 0;
+
 SemaphoreHandle_t motor_i2c_mutex = NULL;
 SemaphoreHandle_t sensor_i2c_mutex = NULL;
 volatile bool motor_driver_ready = false;
@@ -81,7 +84,12 @@ void tof_task(void *parameter)
     while (true) {
         xSemaphoreTake(sensor_i2c_mutex, portMAX_DELAY);
         bool ok = tof.init();
+        tof.setBus(&Wire1);
         if (ok) {
+            tof.setTimeout(500);
+            tof.setSignalRateLimit(0.1);
+            tof.setVcselPulsePeriod(VL53L0X::VcselPeriodPreRange, 18);
+            tof.setVcselPulsePeriod(VL53L0X::VcselPeriodFinalRange, 14);
             tof.startContinuous(100);
         }
         xSemaphoreGive(sensor_i2c_mutex);
@@ -98,9 +106,23 @@ void tof_task(void *parameter)
     while (1) {
         Wire1.setTimeOut(20); // prevent long I2C stalls
         xSemaphoreTake(sensor_i2c_mutex, portMAX_DELAY);
-        uint16_t range_mm = tof.readRangeContinuousMillimeters();
+        uint16_t buffer = tof.readRangeContinuousMillimeters();
         bool timed_out = tof.timeoutOccurred();
         xSemaphoreGive(sensor_i2c_mutex);
+
+        if (!timed_out)
+        {
+            if (buffer < 2000) { // Normal reading
+                outOfRange_counter = 0;
+                range_mm = buffer;
+            } else { // Out of range reading
+                if (outOfRange_counter >= 5) { 
+                    range_mm = buffer;
+                } else {
+                    outOfRange_counter++;
+                }
+            }
+        }
 
         // Pi TofBridgeNode maps <= 0 or out-of-range (>2000mm) to math.inf
         tof_msg.data = timed_out ? -1 : static_cast<int32_t>(range_mm);
