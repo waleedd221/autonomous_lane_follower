@@ -40,6 +40,9 @@ def _include(package, launch_file, args):
 
 
 def _make_lane_detection_node(context, *args, **kwargs):
+    # Camera mounting, tape thresholds and fisheye calibration of the real robot
+    settings = os.path.join(get_package_share_directory('auto_robot_perception'),
+                            'config', 'lane_real.yaml')
     params = {'use_sim_time': False}
     cal_file = LaunchConfiguration('calibration_file').perform(context).strip()
     if cal_file:
@@ -50,7 +53,7 @@ def _make_lane_detection_node(context, *args, **kwargs):
             executable='lane_detection',
             name='lane_detection',
             output='screen',
-            parameters=[params],
+            parameters=[settings, params],
         )
     ]
 
@@ -129,7 +132,8 @@ def generate_launch_description():
         DeclareLaunchArgument('trigger_distance', default_value='1.5',
                               description='Obstacle detection trigger distance [m]'),
         DeclareLaunchArgument('calibration_file', default_value='',
-                              description="Optional fisheye calibration YAML ('package' or path)"),
+                              description="Fisheye calibration YAML path; "
+                                          'empty: as in lane_real.yaml'),
         hardware,
         localization,
         OpaqueFunction(function=_make_lane_detection_node),

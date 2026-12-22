@@ -61,7 +61,7 @@ def generate_launch_description():
             name='imu_static_tf',
             condition=IfCondition(publish_static_tf),
             arguments=[
-                '--x', '0.002866', '--y', '0.039317', '--z', '-0.010671',
+                '--x', '0.0000179', '--y', '0.039296', '--z', '-0.011477',
                 '--roll', '0.0', '--pitch', '0.0', '--yaw', '0.0',
                 '--frame-id', 'base_link', '--child-frame-id', 'imu_link',
             ],
@@ -72,7 +72,7 @@ def generate_launch_description():
             name='tof_static_tf',
             condition=IfCondition(publish_static_tf),
             arguments=[
-                '--x', '0.20469', '--y', '0.0024073', '--z', '-0.024674',
+                '--x', '0.20184', '--y', '0.0023861', '--z', '-0.02548',
                 '--roll', '0.0', '--pitch', '0.0', '--yaw', '0.0',
                 '--frame-id', 'base_link', '--child-frame-id', 'tof_link',
             ],

@@ -1,5 +1,6 @@
 # Lane detection settings for the REAL robot (measured on the college track, 20 Dec).
-# Used by: ros2 launch auto_robot_perception perception.launch.py
+# Used by: auto_robot_bringup hw_navigation.launch.py and
+#          auto_robot_hardware real_robot.launch.py
 # (Simulation uses the defaults inside lane_detection_node.py, which match the URDF.)
 lane_detection:
   ros__parameters:
