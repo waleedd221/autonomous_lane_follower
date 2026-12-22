@@ -45,7 +45,7 @@
     </collision>
   </link>
   <joint name="front_left_wheel_joint" type="continuous">
-    <origin xyz="0.1228 0.13492 -0.028916" rpy="1.5708 1.5708 0"/>
+    <origin xyz="0.11995 0.13489 -0.029727" rpy="1.5708 1.5708 0"/>
     <parent link="base_link"/>
     <child link="front_left_wheel"/>
     <axis xyz="0 0 -1"/>
@@ -73,7 +73,7 @@
     </collision>
   </link>
   <joint name="front_right_wheel_joint" type="continuous">
-    <origin xyz="0.1228 -0.13478 -0.028916" rpy="1.5708 1.5708 0"/>
+    <origin xyz="0.11995 -0.13481 -0.029727" rpy="1.5708 1.5708 0"/>
     <parent link="base_link"/>
     <child link="front_right_wheel"/>
     <axis xyz="0 0 -1"/>
@@ -101,7 +101,7 @@
     </collision>
   </link>
   <joint name="rear_left_wheel_joint" type="continuous">
-    <origin xyz="-0.1296 0.13452 -0.028916" rpy="1.5708 1.5708 0"/>
+    <origin xyz="-0.13245 0.13449 -0.029727" rpy="1.5708 1.5708 0"/>
     <parent link="base_link"/>
     <child link="rear_left_wheel"/>
     <axis xyz="0 0 -1"/>
@@ -129,7 +129,7 @@
     </collision>
   </link>
   <joint name="rear_right_wheel_joint" type="continuous">
-    <origin xyz="-0.1296 -0.13518 -0.028916" rpy="1.5708 1.5708 0"/>
+    <origin xyz="-0.13245 -0.13521 -0.029727" rpy="1.5708 1.5708 0"/>
     <parent link="base_link"/>
     <child link="rear_right_wheel"/>
     <axis xyz="0 0 -1"/>
@@ -151,7 +151,7 @@
     </visual>
   </link>
   <joint name="camera_Link_joint" type="fixed">
-    <origin xyz="0.1503 0.0014536 0.027155" rpy="0 0 0"/>
+    <origin xyz="0.15592 0.00098241 0.03071" rpy="0 0 0"/>
     <parent link="base_link"/>
     <child link="camera_Link"/>
     <axis xyz="0 0 0"/>
@@ -173,7 +173,7 @@
     </visual>
   </link>
   <joint name="tof_link_joint" type="fixed">
-    <origin xyz="0.20469 0.0024073 -0.024674" rpy="0 0 0"/>
+    <origin xyz="0.20184 0.0023861 -0.02548" rpy="0 0 0"/>
     <parent link="base_link"/>
     <child link="tof_link"/>
     <axis xyz="0 0 0"/>
@@ -195,7 +195,7 @@
     </visual>
   </link>
   <joint name="imu_link_joint" type="fixed">
-    <origin xyz="0.002866 0.039317 -0.010671" rpy="0 0 0"/>
+    <origin xyz="0.0000179 0.039296 -0.011477" rpy="0 0 0"/>
     <parent link="base_link"/>
     <child link="imu_link"/>
     <axis xyz="0 0 0"/>
@@ -204,7 +204,7 @@
   <joint name="lane_camera_frame_fixed" type="fixed">
     <parent link="camera_Link"/>
     <child link="lane_camera_frame"/>
-    <origin xyz="0.004 0 0.048" rpy="0 0.488692 0"/>
+    <origin xyz="0.0316 0 0.0242" rpy="0 0.698132 0"/>
   </joint>
   <link name="lane_camera_optical_frame"/>
   <joint name="lane_camera_optical_frame_fixed" type="fixed">
@@ -269,12 +269,12 @@
   </gazebo>
   <gazebo reference="camera_Link">
     <sensor name="lane_rgb_camera" type="camera">
-      <pose>0.004 0 0.048 0 0.488692 0</pose>
+      <pose>0.0316 0 0.0242 0 0.698132 0</pose>
       <always_on>true</always_on>
       <update_rate>15</update_rate>
       <topic>/camera/image_raw</topic>
       <camera>
-        <horizontal_fov>1.74533</horizontal_fov>
+        <horizontal_fov>1.639</horizontal_fov>
         <image>
           <width>640</width>
           <height>480</height>
