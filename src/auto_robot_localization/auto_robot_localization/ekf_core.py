@@ -39,6 +39,10 @@ class ExtendedKalmanFilter2D:
         self.sigma_a = float(sigma_accel_linear)
         self.sigma_alpha = float(sigma_accel_angular)
         self.distance_traveled = 0.0
+        # Motion predicted since the last wheel message, and whether a gap occurred
+        self._ds_pred = 0.0
+        self._dyaw_pred = 0.0
+        self._gap = False
 
     def predict(self, dt: float) -> None:
         """
@@ -68,6 +72,8 @@ class ExtendedKalmanFilter2D:
         self.x[1] = py + dy
         self.x[2] = wrap_to_pi(theta + omega * dt)
         self.distance_traveled += math.hypot(dx, dy)
+        self._ds_pred += v * dt
+        self._dyaw_pred += omega * dt
 
         # Analytical Jacobian F_k = df / dx
         F = np.eye(5, dtype=np.float64)
@@ -99,6 +105,53 @@ class ExtendedKalmanFilter2D:
 
         I_KH = np.eye(5, dtype=np.float64) - K @ H
         self.P = I_KH @ self.P @ I_KH.T + K @ R @ K.T
+
+    def predict_gap(self, dt: float) -> None:
+        """
+        Handle a message gap: grow the uncertainty but hold the pose.
+
+        Extrapolating a stale turn rate over a long gap is badly wrong; the next
+        correct_wheel_motion() call adds the motion the encoders counted instead.
+        """
+        self.P = self.P + np.diag([
+            0.0, 0.0, 0.0,
+            (self.sigma_a * dt) ** 2,
+            (self.sigma_alpha * dt) ** 2,
+        ])
+        self._gap = True
+
+    def correct_wheel_motion(self, ds_wheel: float, dyaw_wheel: float) -> None:
+        """
+        Replace the distance predicted since the last wheel message by the measured one.
+
+        Encoders count the wheel travel itself, so ds_wheel does not depend on
+        message timing, whereas integrating v * dt does. This keeps arrival jitter
+        and message gaps from accumulating as position error. The wheel heading
+        change slips on a 4WD base, so it is used only across a gap, where the
+        gyro was silent too.
+        """
+        if not (math.isfinite(ds_wheel) and math.isfinite(dyaw_wheel)):
+            return
+        heading = float(self.x[2])
+        if self._gap:
+            dyaw = dyaw_wheel - self._dyaw_pred
+            heading += 0.5 * dyaw
+            self.x[2] = wrap_to_pi(float(self.x[2]) + dyaw)
+            self.P[2, 2] += (0.3 * dyaw) ** 2
+        err = float(ds_wheel) - self._ds_pred
+        self.x[0] += err * math.cos(heading)
+        self.x[1] += err * math.sin(heading)
+        self.distance_traveled = max(
+            0.0, self.distance_traveled + abs(ds_wheel) - abs(self._ds_pred))
+        # The position no longer depends on the speed estimate: drop that correlation,
+        # otherwise the next speed update would shift the position a second time.
+        var_v = self.P[3, 3]
+        self.P[3, :] = 0.0
+        self.P[:, 3] = 0.0
+        self.P[3, 3] = var_v
+        self._ds_pred = 0.0
+        self._dyaw_pred = 0.0
+        self._gap = False
 
     def update_wheel_twist(
         self,

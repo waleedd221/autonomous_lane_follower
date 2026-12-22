@@ -8,14 +8,18 @@ Publishes:   /lane/offset        std_msgs/Float32  [m]   + = robot LEFT of lane 
              /lane/index         std_msgs/Int8     0 = right lane, 1 = left lane
              /lane/debug_image   sensor_msgs/Image (bird's-eye view with detections)
 """
+import os
+
+import cv2
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import Image, CameraInfo
+from sensor_msgs.msg import Image, CameraInfo, CompressedImage
 from std_msgs.msg import Float32, Bool, Int8
 from cv_bridge import CvBridge
 
 from auto_robot_perception.lane_detector import LaneDetector
+from auto_robot_perception.undistort import FisheyeUndistorter
 
 
 class LaneDetectionNode(Node):
@@ -24,10 +28,10 @@ class LaneDetectionNode(Node):
         super().__init__('lane_detection')
         p = self.declare_parameter
         # camera mounting (must match the robot / real car)
-        p('hfov', 1.745)
-        p('cam_x', 0.154)
-        p('cam_height', 0.138)
-        p('cam_pitch', 0.489)
+        p('hfov', 1.639)
+        p('cam_x', 0.188)
+        p('cam_height', 0.119)
+        p('cam_pitch', 0.698)
         # bird's-eye area and track
         p('bev_x_min', 0.30)
         p('bev_x_max', 1.00)
@@ -44,6 +48,12 @@ class LaneDetectionNode(Node):
         # output smoothing (0 = none, close to 1 = heavy)
         p('smoothing', 0.5)
         p('publish_debug', True)
+        # fisheye lens calibration (from calibrate_fisheye.py):
+        #   ''        = no undistortion (default - correct for the Gazebo camera)
+        #   'package' = config/fisheye_calibration.yaml installed with this package
+        #   any other = full path to a calibration .yaml
+        p('calibration_file', '')
+        p('undistort_zoom', 0.8)
 
         g = lambda n: self.get_parameter(n).value
         self.det = LaneDetector(
@@ -56,6 +66,8 @@ class LaneDetectionNode(Node):
         self.alpha = float(g('smoothing'))
         self.publish_debug = bool(g('publish_debug'))
         self.cam_ready = False
+        self.undistort = None
+        self._load_calibration()
         self.f_off = None
         self.f_hdg = None
         self.last_lane = g('initial_lane')
@@ -68,10 +80,40 @@ class LaneDetectionNode(Node):
         self.pub_det = self.create_publisher(Bool, '/lane/detected', 10)
         self.pub_idx = self.create_publisher(Int8, '/lane/index', 10)
         self.pub_dbg = self.create_publisher(Image, '/lane/debug_image', 1)
+        # small JPEG version for viewing over Wi-Fi (much lighter than the raw image)
+        self.pub_dbg_c = self.create_publisher(CompressedImage, '/lane/debug_image/compressed', 1)
         self.get_logger().info('Lane detection started (waiting for camera_info...)')
+
+    def _load_calibration(self):
+        g = lambda n: self.get_parameter(n).value
+        path = g('calibration_file')
+        if not path:
+            return                                   # simulation: images are already ideal
+        if path == 'package':
+            from ament_index_python.packages import get_package_share_directory
+            path = os.path.join(get_package_share_directory('auto_robot_perception'),
+                                'config', 'fisheye_calibration.yaml')
+        if not os.path.exists(path):
+            raise FileNotFoundError(f'calibration_file not found: {path}')
+        self.undistort = FisheyeUndistorter(path, zoom=float(g('undistort_zoom')))
+        w, h = self.undistort.size
+        # The straightened image is an ideal pinhole camera with matrix K_new
+        self.det.set_camera(w, h, self.undistort.hfov, self.undistort.K_new,
+                            g('cam_x'), g('cam_height'), g('cam_pitch'))
+        self.cam_ready = True
+        self.get_logger().info(
+            f'Fisheye calibration loaded: {path} ({w}x{h}), straightened hfov '
+            f'{self.undistort.hfov:.3f} rad ({self.undistort.hfov * 57.2958:.0f} deg)')
 
     def on_info(self, msg):
         if self.cam_ready:
+            return
+        if msg.width == 0 or msg.height == 0:
+            # e.g. camera_ros without a calibration file publishes an empty CameraInfo:
+            # take the size from the first image and the lens from the 'hfov' parameter
+            if not getattr(self, '_info_empty', False):
+                self._info_empty = True
+                self.get_logger().warn('camera_info is empty - using image size + hfov parameter')
             return
         g = lambda n: self.get_parameter(n).value
         K = [msg.k[0:3], msg.k[3:6], msg.k[6:9]]
@@ -81,9 +123,21 @@ class LaneDetectionNode(Node):
         self.get_logger().info(f'Camera info received: {msg.width}x{msg.height}, fx={msg.k[0]:.1f}')
 
     def on_image(self, msg):
+        if not self.cam_ready and getattr(self, '_info_empty', False):
+            g = lambda n: self.get_parameter(n).value
+            self.det.set_camera(msg.width, msg.height, g('hfov'), None,
+                                g('cam_x'), g('cam_height'), g('cam_pitch'))
+            self.cam_ready = True
+            self.get_logger().info(f'Camera set from image: {msg.width}x{msg.height}, hfov={g("hfov")}')
         if not self.cam_ready:
             return
         frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
+        if self.undistort is not None:
+            try:
+                frame = self.undistort(frame)
+            except ValueError as e:
+                self.get_logger().error(str(e), throttle_duration_sec=5.0)
+                return
         r = self.det.process(frame)
 
         if r['detected']:
@@ -100,10 +154,20 @@ class LaneDetectionNode(Node):
         self.pub_det.publish(Bool(data=bool(r['detected'])))
         self.pub_idx.publish(Int8(data=int(r['lane_index'])))
 
-        if self.publish_debug and self.pub_dbg.get_subscription_count() > 0:
-            dbg = self.bridge.cv2_to_imgmsg(self.det.debug_image(r), encoding='bgr8')
-            dbg.header = msg.header
-            self.pub_dbg.publish(dbg)
+        want_raw = self.pub_dbg.get_subscription_count() > 0
+        want_jpg = self.pub_dbg_c.get_subscription_count() > 0
+        if self.publish_debug and (want_raw or want_jpg):
+            vis = self.det.debug_image(r)
+            if want_raw:
+                dbg = self.bridge.cv2_to_imgmsg(vis, encoding='bgr8')
+                dbg.header = msg.header
+                self.pub_dbg.publish(dbg)
+            if want_jpg:
+                c = CompressedImage()
+                c.header = msg.header
+                c.format = 'jpeg'
+                c.data = cv2.imencode('.jpg', vis, [cv2.IMWRITE_JPEG_QUALITY, 70])[1].tobytes()
+                self.pub_dbg_c.publish(c)
 
 
 def main():

@@ -36,6 +36,7 @@ class WheelOdometryNode(Node):
         p('wheel_separation', 0.2697)
         p('left_wheel_joints', ['front_left_wheel_joint', 'rear_left_wheel_joint'])
         p('right_wheel_joints', ['front_right_wheel_joint', 'rear_right_wheel_joint'])
+        p('max_gap_sec', 5.0)  # longest encoder gap to integrate across [s]
         p('initial_x', 0.0)
         p('initial_y', 0.0)
         p('initial_yaw', 0.0)
@@ -76,6 +77,7 @@ class WheelOdometryNode(Node):
         self.twist_cov[28] = 1e6
         self.twist_cov[35] = float(g('twist_cov_wz'))
 
+        self.max_gap_sec = float(g('max_gap_sec'))
         self._prev_pos: Optional[Dict[str, float]] = None
         self._prev_time_sec: Optional[float] = None
 
@@ -119,10 +121,10 @@ class WheelOdometryNode(Node):
             return
 
         dt = now_sec - self._prev_time_sec
-        if dt <= 1e-5:
+        if -1.0 <= dt <= 1e-5:
             return
-        if dt > 1.0:
-            # Simulation reset or large pause: re-synchronize without jump
+        if dt > self.max_gap_sec or dt < -1.0:
+            # Large pause or clock reset: re-synchronize without jump
             self._prev_pos = pos_map
             self._prev_time_sec = now_sec
             return

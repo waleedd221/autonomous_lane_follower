@@ -114,24 +114,31 @@ lane switches.
 perception and the lane follower on the wall clock (`use_sim_time` false),
 without Gazebo.
 
-**1. Drivers that must be running** (this repo does not contain them):
+**1. Start the micro-ROS agent** (ESP32 over USB), in its own terminal:
 
-| Topic | Direction | From |
-| --- | --- | --- |
-| `/cmd_vel` (`geometry_msgs/Twist`) | lane follower -> motors | ESP32 / motor driver bridge |
-| `/joint_states` (`sensor_msgs/JointState`) | encoders -> wheel odometry | ESP32 bridge; joint names `front_left_wheel_joint`, `rear_left_wheel_joint`, `front_right_wheel_joint`, `rear_right_wheel_joint` |
-| `/imu` (`sensor_msgs/Imu`) | IMU -> localization | ESP32 bridge (other name: `imu_topic:=...`) |
-| `/tof/scan` (`sensor_msgs/LaserScan`) | ToF -> obstacle detection | ToF driver |
-| `/camera/image_raw`, `/camera/camera_info` | camera -> lane detection | `camera:=v4l2` (USB camera) or `camera:=libcamera` (Pi camera) starts a driver for you |
+```bash
+ros2 run micro_ros_agent micro_ros_agent serial --dev /dev/ttyUSB0 -b 115200
+```
 
-If the ESP32 uses micro-ROS, start its agent first, for example
-`ros2 run micro_ros_agent micro_ros_agent serial --dev /dev/ttyUSB0`.
+`hw_navigation.launch.py` starts the bridges of `auto_robot_hardware`, which
+turn the ESP32 topics into the ones used here (`bridges:=false` if you already
+run `hardware_bridge.launch.py`):
+
+| Topic | ESP32 topic |
+| --- | --- |
+| `/cmd_vel` (`geometry_msgs/Twist`) | `/wheel_cmd` |
+| `/joint_states` (`sensor_msgs/JointState`) | `/wheel_angles_raw` |
+| `/imu` (`sensor_msgs/Imu`) | `/imu/raw` |
+| `/tof/scan` (`sensor_msgs/LaserScan`) | `/tof/raw` |
+
+`camera:=libcamera` starts the Pi camera and `camera:=v4l2` a USB camera
+(`/camera/image_raw`, `/camera/camera_info`).
 
 **2. Build on the Pi** (ROS 2 Jazzy):
 
 ```bash
-sudo apt install ros-jazzy-cv-bridge python3-opencv ros-jazzy-v4l2-camera  # or ros-jazzy-camera-ros
-cd ~/MCT443_Autonomous_Robot
+sudo apt install ros-jazzy-cv-bridge python3-opencv ros-jazzy-camera-ros  # USB camera: ros-jazzy-v4l2-camera
+cd ~/Auto_robot_ws
 colcon build --symlink-install && source install/setup.bash
 ```
 
@@ -147,13 +154,16 @@ ros2 topic echo /obstacle/distance    # put a hand in front of the ToF
 at 0 there, and it stops 9.7 m later), then:
 
 ```bash
-ros2 launch auto_robot_bringup hw_navigation.launch.py task:=2 camera:=v4l2
+ros2 launch auto_robot_bringup hw_navigation.launch.py task:=2 camera:=libcamera
 ```
 
-The camera mounting must match the real robot, or the offset will be wrong:
-`cam_x` (m in front of base_link), `cam_height` (m above the floor),
-`cam_pitch` (rad tilted down) and `hfov` (rad, used when the camera is not
-calibrated). The defaults are the simulation values. Check the result with
+Lane detection takes the camera mounting, tape thresholds and fisheye
+calibration from `auto_robot_perception/config/lane_real.yaml`. They must match
+the real robot, or the offset will be wrong. To try other values without
+editing the file: `cam_x:=` (m in front of base_link), `cam_height:=` (m above
+the floor), `cam_pitch:=` (rad tilted down). The calibration is for the Pi
+camera; with another camera use `calibration_file:=none` (and `hfov:=` in rad),
+or the path of its own calibration. Check the result with
 `ros2 run rqt_image_view rqt_image_view /lane/debug_image` (bird's-eye view):
 the tape should show as straight, parallel lines about 0.40 m apart.
 
@@ -168,7 +178,7 @@ from behind, in the `odom` frame, and shows:
 | Robot | `/robot_description` + TF | The 3D robot moving as the real one does (EKF `odom -> base_link`); wheels turn from `/joint_states` |
 | Lane (what the robot believes) | `/lane_follower/markers` | Black lines = the tapes, green = the lane centre it is steering to, orange box = obstacle the ToF sees (solid once it triggers a lane change), text = phase and lane |
 | Driven path | `/lane_follower/path` | Blue line of where the robot has been |
-| ToF scan | `/tof/scan` | Red dots (the driver's `frame_id` must be `tof_sensor_frame`) |
+| ToF scan | `/tof/scan` | Red dots (frame `tof_link`) |
 | Bird's-eye view | `/lane/debug_image` | The camera's top-down view with the detected lines |
 | Camera (off by default) | `/camera/image_raw` | Raw camera image |
 
@@ -184,7 +194,7 @@ with the URDF, so the model and its sensor frames exist in TF.
    `export ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` if it was set to localhost.
 3. Keep the clocks in sync (e.g. `sudo apt install chrony` on the Pi), or
    RViz drops the robot with TF "extrapolation" warnings.
-4. On the Pi: `ros2 launch auto_robot_bringup hw_navigation.launch.py task:=2 camera:=v4l2 rviz:=false`
+4. On the Pi: `ros2 launch auto_robot_bringup hw_navigation.launch.py task:=2 camera:=libcamera rviz:=false`
 5. On the laptop: `ros2 launch auto_robot_navigation rviz.launch.py`
 
 To stop the robot at any time: `Ctrl+C` (the follower sends a zero `/cmd_vel`

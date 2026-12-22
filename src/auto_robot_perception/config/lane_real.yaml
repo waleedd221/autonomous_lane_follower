@@ -1,0 +1,12 @@
+# Lane detection settings for the REAL robot (measured on the college track, 20 Dec).
+# Used by: auto_robot_bringup hw_navigation.launch.py and
+#          auto_robot_hardware real_robot.launch.py
+# (Simulation uses the defaults inside lane_detection_node.py, which match the URDF.)
+lane_detection:
+  ros__parameters:
+    calibration_file: package   # config/fisheye_calibration.yaml of this package
+    cam_x: 0.188                # lens in front of base_link [m]
+    cam_height: 0.119           # lens above the floor [m]
+    cam_pitch: 0.70             # camera tilt, down = + [rad] (40 deg)
+    dark_thresh: 120            # accept greyish tape
+    adaptive_c: 15
