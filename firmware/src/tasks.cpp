@@ -73,7 +73,10 @@ void tof_task(void *parameter)
 {
     VL53L0X tof;
     tof.setBus(&Wire1);
-    tof.setTimeout(200);
+    tof.setTimeout(500);
+    tof.setSignalRateLimit(0.1);
+    tof.setVcselPulsePeriod(VL53L0X::VcselPeriodPreRange, 18);
+    tof.setVcselPulsePeriod(VL53L0X::VcselPeriodFinalRange, 14);
 
     while (true) {
         xSemaphoreTake(sensor_i2c_mutex, portMAX_DELAY);
@@ -93,6 +96,7 @@ void tof_task(void *parameter)
 
     TickType_t last_wake = xTaskGetTickCount();
     while (1) {
+        Wire1.setTimeOut(20); // prevent long I2C stalls
         xSemaphoreTake(sensor_i2c_mutex, portMAX_DELAY);
         uint16_t range_mm = tof.readRangeContinuousMillimeters();
         bool timed_out = tof.timeoutOccurred();
@@ -248,6 +252,7 @@ void imu_task(void *parameter)
 {
     while (true) {
         xSemaphoreTake(sensor_i2c_mutex, portMAX_DELAY);
+        Wire1.setTimeOut(20); // prevent long I2C stalls
         bool ok = imu.begin(0x68, &Wire1);
         if (ok) {
             imu.setAccelerometerRange(MPU6050_RANGE_8_G);
