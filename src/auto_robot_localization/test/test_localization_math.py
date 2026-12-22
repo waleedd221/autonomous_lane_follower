@@ -74,3 +74,44 @@ def test_ekf_corrects_skid_steer_wheel_slip_with_imu():
     assert np.allclose(ekf.P, ekf.P.T, atol=1e-9)
     eigvals = np.linalg.eigvalsh(ekf.P)
     assert np.all(eigvals > 0.0)
+
+
+def _drive(ekf, stamps, v, w, gyro=True):
+    """Feed constant true motion, with encoder increments, at the given stamps."""
+    prev = None
+    for t in stamps:
+        if prev is not None:
+            dt = t - prev
+            (ekf.predict_gap if dt > 0.25 else ekf.predict)(dt)
+            ekf.correct_wheel_motion(v * dt, w * dt)
+            ekf.update_wheel_twist(v, w)
+            if gyro:
+                ekf.update_imu(w)
+        prev = t
+
+
+def test_ekf_distance_is_immune_to_gaps():
+    ekf = ExtendedKalmanFilter2D()
+    stamps = [0.05 * i for i in range(41)] + [3.5 + 0.05 * i for i in range(31)]
+    _drive(ekf, stamps, 0.3, 0.0)
+    assert abs(ekf.x[0] - 0.3 * stamps[-1]) < 1e-6
+    assert abs(ekf.distance_traveled - 0.3 * stamps[-1]) < 1e-6
+
+
+def test_ekf_takes_turn_from_encoders_across_gap():
+    ekf = ExtendedKalmanFilter2D()
+    v, w = 0.3, 0.6
+    stamps = [0.05 * i for i in range(41)] + [3.5]
+    _drive(ekf, stamps, v, w)
+    # Heading must follow the encoders over the gap, not hold still
+    assert abs(wrap_to_pi(ekf.x[2] - w * stamps[-1])) < 0.1
+    assert np.all(np.linalg.eigvalsh(ekf.P) > 0.0)
+
+
+def test_ekf_reverse_and_standstill_distance():
+    ekf = ExtendedKalmanFilter2D()
+    _drive(ekf, [0.05 * i for i in range(21)], -0.2, 0.0)
+    assert abs(ekf.x[0] + 0.2) < 1e-6
+    x = float(ekf.x[0])
+    _drive(ekf, [2.0 + 0.05 * i for i in range(100)], 0.0, 0.0)
+    assert abs(ekf.x[0] - x) < 1e-6

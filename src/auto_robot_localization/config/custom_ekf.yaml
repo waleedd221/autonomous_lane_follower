@@ -1,0 +1,23 @@
+# Settings for the custom 2D EKF (ekf_backend:=custom).
+# Tuned on simulated drives degraded to match the real robot: message jitter
+# recorded on the Pi, 1500-tick encoders and gyro-only heading.
+ekf_localization:
+  ros__parameters:
+    publish_rate_hz: 30.0
+
+    # Process noise: how fast speed / turn rate may change between messages
+    sigma_accel_linear: 2.0      # [m/s^2]
+    sigma_accel_angular: 6.0     # [rad/s^2]
+
+    # Measurement variances (0.0 = use the covariance in the message)
+    wheel_v_variance: 0.0004     # (0.02 m/s)^2
+    wheel_wz_variance: 0.09      # (0.3 rad/s)^2: 4WD wheels slip while turning
+    gyro_wz_variance: 0.0004     # (0.02 rad/s)^2
+
+    # Uses absolute IMU yaw only when the IMU provides it (Gazebo does, the MPU6050 does not)
+    fuse_imu_yaw: true
+
+    # Take travelled distance from the encoders instead of integrating v * dt
+    use_wheel_distance: true
+    gap_sec: 0.25                # longer gaps take their motion from the encoders
+    max_gap_sec: 5.0             # beyond this, resynchronize (as in wheel_odometry)

@@ -12,6 +12,7 @@ Publishes:
 Broadcasts TF:
   odom -> base_link
 """
+import math
 from typing import Optional
 
 import rclpy
@@ -24,7 +25,7 @@ from std_msgs.msg import Float32
 from tf2_ros import TransformBroadcaster
 
 from auto_robot_localization.ekf_core import ExtendedKalmanFilter2D
-from auto_robot_localization.kinematics import quaternion_to_yaw, yaw_to_quaternion
+from auto_robot_localization.kinematics import quaternion_to_yaw, wrap_to_pi, yaw_to_quaternion
 
 
 class EkfLocalizationNode(Node):
@@ -47,6 +48,16 @@ class EkfLocalizationNode(Node):
         p('initial_yaw', 0.0)
         p('sigma_accel_linear', 0.8)
         p('sigma_accel_angular', 2.0)
+        # Measurement variances; 0.0 = use the covariance in the message
+        p('wheel_v_variance', 0.0)
+        p('wheel_wz_variance', 0.0)
+        p('gyro_wz_variance', 0.0)
+        # Take travelled distance from the encoders instead of integrating v * dt
+        p('use_wheel_distance', True)
+        # Gaps longer than gap_sec take their motion from the encoders; beyond
+        # max_gap_sec (keep equal to wheel_odometry) the filter just resynchronizes
+        p('gap_sec', 0.25)
+        p('max_gap_sec', 5.0)
 
         g = lambda name: self.get_parameter(name).value
         self.odom_frame = str(g('odom_frame'))
@@ -61,6 +72,14 @@ class EkfLocalizationNode(Node):
             sigma_accel_linear=float(g('sigma_accel_linear')),
             sigma_accel_angular=float(g('sigma_accel_angular')),
         )
+
+        self.wheel_v_var = float(g('wheel_v_variance'))
+        self.wheel_wz_var = float(g('wheel_wz_variance'))
+        self.gyro_wz_var = float(g('gyro_wz_variance'))
+        self.use_wheel_distance = bool(g('use_wheel_distance'))
+        self.gap_sec = float(g('gap_sec'))
+        self.max_gap_sec = float(g('max_gap_sec'))
+        self._prev_raw_pose = None
 
         self._last_time_sec: Optional[float] = None
         self._last_stamp = None
@@ -93,11 +112,14 @@ class EkfLocalizationNode(Node):
             return
 
         dt = t - self._last_time_sec
-        if 0.0 < dt <= 1.0:
-            self.ekf.predict(dt)
+        if 0.0 < dt <= self.max_gap_sec:
+            if dt > self.gap_sec and self.use_wheel_distance:
+                self.ekf.predict_gap(dt)
+            else:
+                self.ekf.predict(dt)
             self._last_time_sec = t
-        elif dt > 1.0:
-            # Simulation pause/reset
+        elif dt > self.max_gap_sec or dt < -1.0:
+            # Long pause, or the clock jumped back (simulation reset): resynchronize
             self._last_time_sec = t
 
     def on_wheel_odom(self, msg: Odometry) -> None:
@@ -106,7 +128,24 @@ class EkfLocalizationNode(Node):
         w_meas = msg.twist.twist.angular.z
         var_v = msg.twist.covariance[0] if msg.twist.covariance[0] > 0.0 else 0.0025
         var_w = msg.twist.covariance[35] if msg.twist.covariance[35] > 0.0 else 0.09
-        self.ekf.update_wheel_twist(v_meas, w_meas, var_v=var_v, var_omega=var_w)
+        if self.use_wheel_distance:
+            self._correct_motion(msg.pose.pose)
+        self.ekf.update_wheel_twist(
+            v_meas, w_meas,
+            var_v=self.wheel_v_var or var_v,
+            var_omega=self.wheel_wz_var or var_w,
+        )
+
+    def _correct_motion(self, pose) -> None:
+        q = pose.orientation
+        cur = (pose.position.x, pose.position.y, quaternion_to_yaw(q.x, q.y, q.z, q.w))
+        prev, self._prev_raw_pose = self._prev_raw_pose, cur
+        if prev is None:
+            return
+        dyaw = wrap_to_pi(cur[2] - prev[2])
+        mid = prev[2] + 0.5 * dyaw
+        ds = (cur[0] - prev[0]) * math.cos(mid) + (cur[1] - prev[1]) * math.sin(mid)
+        self.ekf.correct_wheel_motion(ds, dyaw)
 
     def on_imu(self, msg: Imu) -> None:
         self._advance_prediction(msg.header.stamp)
@@ -116,6 +155,7 @@ class EkfLocalizationNode(Node):
             if msg.angular_velocity_covariance[8] > 0.0
             else 0.0004
         )
+        var_wz = self.gyro_wz_var or var_wz
 
         yaw_meas = None
         var_yaw = 0.0025

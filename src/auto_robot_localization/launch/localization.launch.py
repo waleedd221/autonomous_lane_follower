@@ -28,6 +28,8 @@ def _setup_localization(context, *args, **kwargs):
 
     pkg_share = Path(get_package_share_directory('auto_robot_localization'))
     ekf_yaml = pkg_share / 'config' / 'ekf.yaml'
+    custom_yaml = pkg_share / 'config' / 'custom_ekf.yaml'
+    fuse_imu_yaw = LaunchConfiguration('fuse_imu_yaw').perform(context).lower() == 'true'
 
     nodes = [
         Node(
@@ -60,10 +62,12 @@ def _setup_localization(context, *args, **kwargs):
                 name='ekf_localization',
                 output='screen',
                 parameters=[
+                    str(custom_yaml),
                     {
                         'use_sim_time': use_sim_time,
                         'publish_tf': publish_tf,
-                    }
+                        'fuse_imu_yaw': fuse_imu_yaw,
+                    },
                 ],
             )
         )
@@ -118,6 +122,12 @@ def generate_launch_description():
                 'imu_topic',
                 default_value='/imu',
                 description='Raw IMU input topic (/imu in Gazebo)',
+            ),
+            DeclareLaunchArgument(
+                'fuse_imu_yaw',
+                default_value='true',
+                description="Custom EKF: use absolute IMU yaw if present; 'false' in "
+                            'simulation mimics the real gyro-only MPU6050',
             ),
             OpaqueFunction(function=_setup_localization),
         ]
