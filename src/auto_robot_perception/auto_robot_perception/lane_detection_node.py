@@ -42,6 +42,9 @@ class LaneDetectionNode(Node):
         p('dark_thresh', 90)
         p('adaptive_c', 25)
         p('min_line_pixels', 60)
+        p('min_contrast', 0.25)      # tape vs floor, x floor brightness
+        p('max_line_width', 0.045)   # m, wider dark patches are not tape
+        p('min_line_length', 0.25)   # m, to accept a lane that was not seen before
         # lanes
         p('initial_lane', 0)
         p('num_lanes', 2)
@@ -62,7 +65,8 @@ class LaneDetectionNode(Node):
             bev_y_half=g('bev_y_half'), bev_res=g('bev_res'), lane_width=g('lane_width'),
             dark_thresh=g('dark_thresh'), adaptive_c=g('adaptive_c'),
             min_line_pixels=g('min_line_pixels'), initial_lane=g('initial_lane'),
-            num_lanes=g('num_lanes'))
+            num_lanes=g('num_lanes'), min_contrast=g('min_contrast'),
+            max_line_width=g('max_line_width'), min_line_length=g('min_line_length'))
         self.alpha = float(g('smoothing'))
         self.publish_debug = bool(g('publish_debug'))
         self.cam_ready = False
