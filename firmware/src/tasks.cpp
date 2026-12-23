@@ -33,7 +33,6 @@ extern SemaphoreHandle_t ros_mutex;
 extern SemaphoreHandle_t cmd_mutex;
 extern void publish_diagnostic(const char * text);
 
-uint16_t outOfRange_counter = 0;
 uint16_t range_mm = 0;
 
 SemaphoreHandle_t motor_i2c_mutex = NULL;
@@ -91,6 +90,7 @@ void tof_task(void *parameter)
             tof.setVcselPulsePeriod(VL53L0X::VcselPeriodPreRange, 18);
             tof.setVcselPulsePeriod(VL53L0X::VcselPeriodFinalRange, 14);
             tof.startContinuous(100);
+            tof.setMeasurementTimingBudget(66000);
         }
         xSemaphoreGive(sensor_i2c_mutex);
 
@@ -110,13 +110,17 @@ void tof_task(void *parameter)
         bool timed_out = tof.timeoutOccurred();
         xSemaphoreGive(sensor_i2c_mutex);
 
+        static uint8_t outOfRange_counter = 0;
+        static uint8_t inRange_counter = 0;
         if (!timed_out)
         {
             if (buffer < 2000) { // Normal reading
                 outOfRange_counter = 0;
-                range_mm = buffer;
+                if (inRange_counter < 2) inRange_counter++;
+                if (inRange_counter >= 2) range_mm = buffer;
             } else { // Out of range reading
-                if (outOfRange_counter >= 5) { 
+                inRange_counter = 0;
+                if (outOfRange_counter >= 1) { 
                     range_mm = buffer;
                 } else {
                     outOfRange_counter++;
